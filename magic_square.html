@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GAMEVERSE | Magic Square</title>
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: Arial, sans-serif;
+}
+
+body {
+    background: #080b16;
+    color: #fff;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px 8%;
+    background: #101426;
+    border-bottom: 1px solid #252b45;
+}
+
+.logo {
+    font-size: 24px;
+    font-weight: bold;
+    color: #b76cff;
+    letter-spacing: 2px;
+}
+
+header a {
+    color: #ddd;
+    text-decoration: none;
+    font-size: 14px;
+}
+
+header a:hover {
+    color: #b76cff;
+}
+
+main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+    gap: 18px;
+}
+
+.info-bar {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.pill {
+    background: #151b30;
+    border: 1px solid #293451;
+    border-radius: 8px;
+    padding: 9px 16px;
+    font-size: 14px;
+}
+
+.pill strong {
+    color: #fbbf24;
+}
+
+.magic-board {
+    display: grid;
+    grid-template-columns: repeat(3, 84px);
+    gap: 10px;
+    background: #151b30;
+    padding: 18px;
+    border-radius: 12px;
+    border: 1px solid #293451;
+}
+
+.tile {
+    width: 84px;
+    height: 84px;
+    border-radius: 10px;
+    background: #202946;
+    border: 1px solid #354473;
+    color: #fff;
+    font-size: 24px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+    transition: 0.15s;
+}
+
+.tile.locked {
+    background: #141a2e;
+    color: #94a3b8;
+    cursor: default;
+}
+
+.tile.selected {
+    border-color: #fbbf24;
+    box-shadow: 0 0 14px #fbbf2455;
+    transform: scale(1.04);
+}
+
+.tile:not(.locked):hover {
+    border-color: #b76cff;
+}
+
+.controls {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+button {
+    background: #252e49;
+    color: #fff;
+    border: 1px solid #354269;
+    padding: 10px 18px;
+    border-radius: 7px;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #a855f7;
+    border-color: #a855f7;
+}
+
+#msg {
+    min-height: 22px;
+    color: #00e5ff;
+    font-size: 14px;
+    font-weight: bold;
+    text-align: center;
+}
+</style>
+</head>
+<body>
+
+<header>
+    <div class="logo">🔮 MAGIC SQUARE</div>
+    <a href="/">← Back to GAMEVERSE</a>
+</header>
+
+<main>
+    <div class="info-bar">
+        <div class="pill">Target Sum: <strong>15</strong> (Rows, Columns &amp; Diagonals)</div>
+        <div class="pill">Swaps: <strong id="swaps">0</strong></div>
+    </div>
+
+    <div class="magic-board" id="board"></div>
+
+    <div class="controls">
+        <button id="verifyBtn">Verify Sums</button>
+        <button id="newBtn">New Puzzle</button>
+    </div>
+
+    <div id="msg">Click two movable tiles to swap numbers 1–9 so every line equals 15.</div>
+</main>
+
+<script>
+// Valid 3x3 magic squares (all 8 symmetries)
+const MAGIC_SOLUTIONS = [
+    [8,1,6, 3,5,7, 4,9,2],
+    [6,1,8, 7,5,3, 2,9,4],
+    [4,9,2, 3,5,7, 8,1,6],
+    [2,9,4, 7,5,3, 6,1,8],
+    [8,3,4, 1,5,9, 6,7,2],
+    [4,3,8, 9,5,1, 2,7,6],
+    [6,7,2, 1,5,9, 8,3,4],
+    [2,7,6, 9,5,1, 4,3,8]
+];
+
+const $ = id => document.getElementById(id);
+let current = [];
+let locked = [];
+let selected = null;
+let swaps = 0;
+
+function initPuzzle() {
+    swaps = 0;
+    selected = null;
+    $("swaps").textContent = "0";
+    $("msg").textContent = "Click two movable tiles to swap numbers 1–9 so every line equals 15.";
+
+    const target = MAGIC_SOLUTIONS[Math.floor(Math.random() * MAGIC_SOLUTIONS.length)];
+    current = [...target];
+    locked = current.map(() => false);
+
+    // Lock center 5 and two other clues for a clean puzzle
+    const lockCandidates = [0, 1, 2, 3, 5, 6, 7, 8].sort(() => Math.random() - 0.5);
+    locked[4] = true;
+    locked[lockCandidates[0]] = true;
+    locked[lockCandidates[1]] = true;
+
+    // Shuffle unlocked values
+    const unlockedIndices = current.map((_, i) => i).filter(i => !locked[i]);
+    const unlockedVals = unlockedIndices.map(i => current[i]).sort(() => Math.random() - 0.5);
+    unlockedIndices.forEach((idx, pos) => {
+        current[idx] = unlockedVals[pos];
+    });
+
+    render();
+}
+
+function isMagicComplete() {
+    const g = current;
+    const lines = [
+        [0,1,2], [3,4,5], [6,7,8],
+        [0,3,6], [1,4,7], [2,5,8],
+        [0,4,8], [2,4,6]
+    ];
+    return lines.every(([a, b, c]) => g[a] + g[b] + g[c] === 15);
+}
+
+function render() {
+    const board = $("board");
+    board.innerHTML = "";
+    current.forEach((val, idx) => {
+        const tile = document.createElement("div");
+        tile.className = "tile";
+        if (locked[idx]) tile.classList.add("locked");
+        if (idx === selected) tile.classList.add("selected");
+        tile.textContent = String(val);
+        tile.addEventListener("click", () => onTileClick(idx));
+        board.appendChild(tile);
+    });
+}
+
+function onTileClick(idx) {
+    if (locked[idx]) return;
+    if (selected === null) {
+        selected = idx;
+        render();
+        return;
+    }
+    if (selected === idx) {
+        selected = null;
+        render();
+        return;
+    }
+
+    [current[selected], current[idx]] = [current[idx], current[selected]];
+    selected = null;
+    swaps += 1;
+    $("swaps").textContent = String(swaps);
+    render();
+
+    if (isMagicComplete()) {
+        $("msg").textContent = `Magic Square solved in ${swaps} swaps! Every row, column & diagonal = 15.`;
+    }
+}
+
+$("verifyBtn").addEventListener("click", () => {
+    $("msg").textContent = isMagicComplete()
+        ? `Solved in ${swaps} swaps! Every line sums to 15.`
+        : "Not quite 15 on every line yet—keep swapping!";
+});
+
+$("newBtn").addEventListener("click", initPuzzle);
+
+initPuzzle();
+</script>
+</body>
+</html>

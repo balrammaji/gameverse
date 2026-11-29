@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GAMEVERSE | Sudoku</title>
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: Arial, sans-serif;
+}
+
+body {
+    background: #080b16;
+    color: #fff;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px 8%;
+    background: #101426;
+    border-bottom: 1px solid #252b45;
+}
+
+.logo {
+    font-size: 24px;
+    font-weight: bold;
+    color: #00e5ff;
+    letter-spacing: 2px;
+}
+
+header a {
+    color: #ddd;
+    text-decoration: none;
+    font-size: 14px;
+}
+
+header a:hover {
+    color: #00e5ff;
+}
+
+main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+    gap: 18px;
+}
+
+.top-bar {
+    width: 100%;
+    max-width: 500px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.stats {
+    display: flex;
+    gap: 10px;
+}
+
+.stat {
+    background: #151b30;
+    border: 1px solid #293451;
+    border-radius: 8px;
+    padding: 8px 14px;
+}
+
+.stat small {
+    display: block;
+    font-size: 10px;
+    color: #929bb3;
+    margin-bottom: 2px;
+}
+
+.stat strong {
+    font-size: 17px;
+    color: #00e5ff;
+}
+
+.actions {
+    display: flex;
+    gap: 8px;
+}
+
+button {
+    background: #252e49;
+    color: #fff;
+    border: 1px solid #354269;
+    padding: 9px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #00bddd;
+    color: #06101c;
+    border-color: #00bddd;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    width: 100%;
+    max-width: 450px;
+    aspect-ratio: 1 / 1;
+    background: #151b30;
+    border: 3px solid #00e5ff;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(16px, 3vw, 22px);
+    font-weight: bold;
+    border: 1px solid #25304c;
+    cursor: pointer;
+    user-select: none;
+    background: #151b30;
+    color: #00e5ff;
+}
+
+.cell.given {
+    background: #1b233d;
+    color: #f8fafc;
+    cursor: default;
+}
+
+.cell.selected {
+    background: #24365c;
+    outline: 2px solid #fbbf24;
+    outline-offset: -2px;
+}
+
+.cell.conflict {
+    background: #4c1d24;
+    color: #fda4af;
+}
+
+.cell:nth-child(3n) {
+    border-right: 2px solid #64748b;
+}
+
+.cell:nth-child(9n) {
+    border-right: none;
+}
+
+.cell:nth-child(n+19):nth-child(-n+27),
+.cell:nth-child(n+46):nth-child(-n+54) {
+    border-bottom: 2px solid #64748b;
+}
+
+.numpad {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    gap: 6px;
+    width: 100%;
+    max-width: 450px;
+}
+
+.numpad button {
+    padding: 10px 0;
+    font-size: 15px;
+}
+
+#status {
+    min-height: 22px;
+    color: #fbbf24;
+    font-size: 14px;
+    font-weight: bold;
+    text-align: center;
+}
+</style>
+</head>
+<body>
+
+<header>
+    <div class="logo">🔢 SUDOKU</div>
+    <a href="/">← Back to GAMEVERSE</a>
+</header>
+
+<main>
+    <div class="top-bar">
+        <div class="stats">
+            <div class="stat"><small>TIME</small><strong id="timer">00:00</strong></div>
+            <div class="stat"><small>MISTAKES</small><strong id="mistakes" style="color:#fbbf24;">0</strong></div>
+        </div>
+        <div class="actions">
+            <button id="checkBtn">Check</button>
+            <button id="newBtn">New Puzzle</button>
+        </div>
+    </div>
+
+    <div class="grid" id="grid"></div>
+
+    <div class="numpad" id="numpad"></div>
+
+    <div id="status">Click a cell and type 1–9 (or Backspace/0 to clear).</div>
+</main>
+
+<script>
+const SOLVED_BASE = [
+    5,3,4,6,7,8,9,1,2,
+    6,7,2,1,9,5,3,4,8,
+    1,9,8,3,4,2,5,6,7,
+    8,5,9,7,6,1,4,2,3,
+    4,2,6,8,5,3,7,9,1,
+    7,1,3,9,2,4,8,5,6,
+    9,6,1,5,3,7,2,8,4,
+    2,8,7,4,1,9,6,3,5,
+    3,4,5,2,8,6,1,7,9
+];
+
+const $ = id => document.getElementById(id);
+
+let solution = [];
+let puzzle = [];
+let board = [];
+let selectedIdx = null;
+let mistakes = 0;
+let seconds = 0;
+let timerInterval = null;
+let solved = false;
+
+function formatTime(s) {
+    return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function generateBoard() {
+    clearInterval(timerInterval);
+    seconds = 0;
+    mistakes = 0;
+    solved = false;
+    selectedIdx = null;
+    $("timer").textContent = "00:00";
+    $("mistakes").textContent = "0";
+    $("status").textContent = "Click a cell and type 1–9 (or Backspace/0 to clear).";
+
+    const nums = [1,2,3,4,5,6,7,8,9].sort(() => Math.random() - 0.5);
+    const map = {};
+    [1,2,3,4,5,6,7,8,9].forEach((n, i) => map[n] = nums[i]);
+
+    solution = SOLVED_BASE.map(v => map[v]);
+    puzzle = [...solution];
+
+    // Remove ~42 cells while keeping clues across the board
+    const indices = [...Array(81).keys()].sort(() => Math.random() - 0.5);
+    for (let i = 0; i < 42; i++) {
+        puzzle[indices[i]] = 0;
+    }
+    board = [...puzzle];
+
+    renderGrid();
+    timerInterval = setInterval(() => {
+        if (!solved) {
+            seconds += 1;
+            $("timer").textContent = formatTime(seconds);
+        }
+    }, 1000);
+}
+
+function findConflicts() {
+    const bad = new Set();
+    for (let i = 0; i < 81; i++) {
+        const val = board[i];
+        if (!val) continue;
+        const r = Math.floor(i / 9);
+        const c = i % 9;
+
+        for (let k = 0; k < 9; k++) {
+            const rIdx = r * 9 + k;
+            const cIdx = k * 9 + c;
+            if (rIdx !== i && board[rIdx] === val) bad.add(i);
+            if (cIdx !== i && board[cIdx] === val) bad.add(i);
+        }
+
+        const br = Math.floor(r / 3) * 3;
+        const bc = Math.floor(c / 3) * 3;
+        for (let dr = 0; dr < 3; dr++) {
+            for (let dc = 0; dc < 3; dc++) {
+                const bIdx = (br + dr) * 9 + (bc + dc);
+                if (bIdx !== i && board[bIdx] === val) bad.add(i);
+            }
+        }
+    }
+    return bad;
+}
+
+function renderGrid() {
+    const conflicts = findConflicts();
+    const grid = $("grid");
+    grid.innerHTML = "";
+
+    board.forEach((val, idx) => {
+        const div = document.createElement("div");
+        div.className = "cell";
+        if (puzzle[idx] !== 0) div.classList.add("given");
+        if (idx === selectedIdx) div.classList.add("selected");
+        if (conflicts.has(idx)) div.classList.add("conflict");
+        div.textContent = val ? String(val) : "";
+        div.addEventListener("click", () => {
+            selectedIdx = idx;
+            renderGrid();
+        });
+        grid.appendChild(div);
+    });
+}
+
+function setCellValue(val) {
+    if (solved || selectedIdx === null || puzzle[selectedIdx] !== 0) return;
+    board[selectedIdx] = val;
+    if (val !== 0 && val !== solution[selectedIdx]) {
+        mistakes += 1;
+        $("mistakes").textContent = String(mistakes);
+    }
+    renderGrid();
+
+    if (board.every((v, i) => v === solution[i])) {
+        solved = true;
+        clearInterval(timerInterval);
+        $("status").textContent = `Solved in ${formatTime(seconds)} with ${mistakes} mistakes!`;
+    }
+}
+
+const numpad = $("numpad");
+for (let n = 1; n <= 9; n++) {
+    const btn = document.createElement("button");
+    btn.textContent = String(n);
+    btn.addEventListener("click", () => setCellValue(n));
+    numpad.appendChild(btn);
+}
+const clrBtn = document.createElement("button");
+clrBtn.textContent = "✕";
+clrBtn.addEventListener("click", () => setCellValue(0));
+numpad.appendChild(clrBtn);
+
+document.addEventListener("keydown", e => {
+    if (e.key >= "1" && e.key <= "9") setCellValue(parseInt(e.key, 10));
+    else if (e.key === "Backspace" || e.key === "Delete" || e.key === "0") setCellValue(0);
+    else if (selectedIdx !== null) {
+        if (e.key === "ArrowRight") selectedIdx = (selectedIdx + 1) % 81;
+        else if (e.key === "ArrowLeft") selectedIdx = (selectedIdx + 80) % 81;
+        else if (e.key === "ArrowDown") selectedIdx = (selectedIdx + 9) % 81;
+        else if (e.key === "ArrowUp") selectedIdx = (selectedIdx + 72) % 81;
+        renderGrid();
+    }
+});
+
+$("checkBtn").addEventListener("click", () => {
+    if (solved) return;
+    const wrong = board.filter((v, i) => v !== 0 && v !== solution[i]).length;
+    const empty = board.filter(v => v === 0).length;
+    $("status").textContent = wrong === 0
+        ? (empty === 0 ? "All correct!" : `No wrong entries so far (${empty} cells left).`)
+        : `${wrong} filled cell(s) don't match the solution.`;
+});
+
+$("newBtn").addEventListener("click", generateBoard);
+
+generateBoard();
+</script>
+</body>
+</html>

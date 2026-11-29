@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GAMEVERSE | Memory Challenge</title>
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: Arial, sans-serif;
+}
+
+body {
+    background: #080b16;
+    color: #fff;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px 8%;
+    background: #101426;
+    border-bottom: 1px solid #252b45;
+}
+
+.logo {
+    font-size: 24px;
+    font-weight: bold;
+    color: #d64f84;
+    letter-spacing: 2px;
+}
+
+header a {
+    color: #ddd;
+    text-decoration: none;
+    font-size: 14px;
+}
+
+header a:hover {
+    color: #d64f84;
+}
+
+main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+    gap: 18px;
+}
+
+.top-bar {
+    width: 100%;
+    max-width: 520px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.stats {
+    display: flex;
+    gap: 10px;
+}
+
+.stat {
+    background: #151b30;
+    border: 1px solid #293451;
+    border-radius: 8px;
+    padding: 8px 14px;
+}
+
+.stat small {
+    display: block;
+    font-size: 10px;
+    color: #929bb3;
+    margin-bottom: 2px;
+}
+
+.stat strong {
+    font-size: 17px;
+    color: #fbbf24;
+}
+
+button {
+    background: #252e49;
+    color: #fff;
+    border: 1px solid #354269;
+    padding: 9px 16px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #d64f84;
+    border-color: #d64f84;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    width: 100%;
+    max-width: 440px;
+}
+
+.card {
+    aspect-ratio: 1 / 1;
+    border-radius: 10px;
+    background: #151b30;
+    border: 1px solid #293451;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    cursor: pointer;
+    user-select: none;
+    transition: 0.2s;
+}
+
+.card:hover {
+    border-color: #d64f84;
+}
+
+.card.revealed,
+.card.matched {
+    background: #221a35;
+    border-color: #d64f84;
+}
+
+.card.matched {
+    border-color: #22c55e;
+    background: #132823;
+}
+
+#status {
+    min-height: 22px;
+    color: #00e5ff;
+    font-size: 14px;
+    font-weight: bold;
+    text-align: center;
+}
+</style>
+</head>
+<body>
+
+<header>
+    <div class="logo">🧠 MEMORY CHALLENGE</div>
+    <a href="/">← Back to GAMEVERSE</a>
+</header>
+
+<main>
+    <div class="top-bar">
+        <div class="stats">
+            <div class="stat"><small>MOVES</small><strong id="moves">0</strong></div>
+            <div class="stat"><small>MATCHED</small><strong id="matched" style="color:#00e5ff;">0/8</strong></div>
+            <div class="stat"><small>BEST MOVES</small><strong id="best">--</strong></div>
+        </div>
+        <button id="restartBtn">Restart</button>
+    </div>
+
+    <div class="grid" id="grid"></div>
+
+    <div id="status">Flip two cards to match all 8 pairs.</div>
+</main>
+
+<script>
+const EMOJIS = ["⚡", "🔥", "🎯", "💎", "🚀", "🌙", "👑", "🧩"];
+const $ = id => document.getElementById(id);
+
+let deck = [];
+let openCards = [];
+let matchedCount = 0;
+let moves = 0;
+let busy = false;
+let bestMoves = parseInt(localStorage.getItem("gameverse_mem_best") || "0", 10) || 0;
+if (bestMoves) $("best").textContent = String(bestMoves);
+
+function setupDeck() {
+    deck = [...EMOJIS, ...EMOJIS]
+        .sort(() => Math.random() - 0.5)
+        .map((sym, idx) => ({ id: idx, sym, revealed: false, matched: false }));
+
+    openCards = [];
+    matchedCount = 0;
+    moves = 0;
+    busy = false;
+    $("moves").textContent = "0";
+    $("matched").textContent = "0/8";
+    $("status").textContent = "Flip two cards to match all 8 pairs.";
+    renderDeck();
+}
+
+function renderDeck() {
+    const grid = $("grid");
+    grid.innerHTML = "";
+    deck.forEach(item => {
+        const el = document.createElement("div");
+        el.className = "card";
+        if (item.revealed) el.classList.add("revealed");
+        if (item.matched) el.classList.add("matched");
+        el.textContent = (item.revealed || item.matched) ? item.sym : "❓";
+        el.addEventListener("click", () => handleFlip(item));
+        grid.appendChild(el);
+    });
+}
+
+function handleFlip(item) {
+    if (busy || item.revealed || item.matched) return;
+    item.revealed = true;
+    openCards.push(item);
+    renderDeck();
+
+    if (openCards.length < 2) return;
+
+    moves += 1;
+    $("moves").textContent = String(moves);
+    const [a, b] = openCards;
+    openCards = [];
+
+    if (a.sym === b.sym) {
+        a.matched = true;
+        b.matched = true;
+        matchedCount += 1;
+        $("matched").textContent = `${matchedCount}/8`;
+        renderDeck();
+
+        if (matchedCount === EMOJIS.length) {
+            if (!bestMoves || moves < bestMoves) {
+                bestMoves = moves;
+                localStorage.setItem("gameverse_mem_best", String(bestMoves));
+                $("best").textContent = String(bestMoves);
+            }
+            $("status").textContent = `All 8 pairs matched in ${moves} moves!`;
+        }
+    } else {
+        busy = true;
+        setTimeout(() => {
+            a.revealed = false;
+            b.revealed = false;
+            busy = false;
+            renderDeck();
+        }, 700);
+    }
+}
+
+$("restartBtn").addEventListener("click", setupDeck);
+
+setupDeck();
+</script>
+</body>
+</html>
