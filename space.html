@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GAMEVERSE | Space Shooter 3D</title>
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: Arial, sans-serif;
+}
+
+body {
+    background: #050814;
+    color: white;
+    overflow: hidden;
+}
+
+header {
+    height: 65px;
+    background: #0d1428;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 25px;
+    border-bottom: 1px solid #223254;
+}
+
+header h2 {
+    color: #38bdf8;
+    font-size: 20px;
+}
+
+header a {
+    color: #cbd5e1;
+    text-decoration: none;
+    font-size: 14px;
+}
+
+header a:hover {
+    color: #38bdf8;
+}
+
+#game {
+    width: 100%;
+    height: calc(100vh - 65px);
+    position: relative;
+    touch-action: none;
+    user-select: none;
+}
+
+canvas {
+    display: block;
+}
+
+#hud {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    display: flex;
+    gap: 12px;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.stat {
+    background: rgba(13, 22, 44, 0.86);
+    padding: 12px 18px;
+    border: 1px solid #38bdf8;
+    border-radius: 10px;
+    min-width: 96px;
+}
+
+.stat small {
+    color: #94a3b8;
+    display: block;
+    margin-bottom: 5px;
+    font-size: 11px;
+}
+
+.stat strong {
+    font-size: 21px;
+    color: #fbbf24;
+}
+
+#message {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: rgba(5, 10, 24, 0.8);
+    text-align: center;
+    z-index: 3;
+    padding: 20px;
+}
+
+#message h1 {
+    color: #38bdf8;
+    font-size: 44px;
+    margin-bottom: 14px;
+}
+
+#message p {
+    color: #cbd5e1;
+    margin-bottom: 22px;
+    max-width: 440px;
+    line-height: 1.55;
+}
+
+button {
+    background: #38bdf8;
+    color: #05101d;
+    border: none;
+    padding: 14px 32px;
+    border-radius: 8px;
+    font-size: 17px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #fbbf24;
+}
+
+#controls {
+    position: absolute;
+    bottom: 20px;
+    right: 20px;
+    color: white;
+    background: rgba(13, 22, 44, 0.86);
+    padding: 12px 14px;
+    border-radius: 8px;
+    border: 1px solid #223254;
+    font-size: 13px;
+    line-height: 1.65;
+    z-index: 2;
+}
+
+@media (max-width: 650px) {
+    #controls { display: none; }
+    #message h1 { font-size: 32px; }
+}
+</style>
+</head>
+<body>
+
+<header>
+    <h2>🚀 GAMEVERSE SPACE SHOOTER 3D</h2>
+    <a href="/">← Back to Home</a>
+</header>
+
+<div id="game">
+    <div id="hud">
+        <div class="stat"><small>SCORE</small><strong id="score">0</strong></div>
+        <div class="stat"><small>WAVE</small><strong id="wave">1</strong></div>
+        <div class="stat"><small>SHIELD</small><strong id="shield">100%</strong></div>
+        <div class="stat"><small>BEST</small><strong id="best">0</strong></div>
+    </div>
+
+    <div id="message">
+        <h1 id="msgTitle">SPACE SHOOTER 3D</h1>
+        <p id="msgText">Fly past ringed gas giants, dodge enemy red plasma fire, and blast alien cruisers out of orbit.</p>
+        <button id="start">LAUNCH MISSION</button>
+    </div>
+
+    <div id="controls">
+        ← → or A / D : STEER SHIP<br>
+        ↑ ↓ or W / S : PITCH / THRUST<br>
+        SPACE / CLICK : FIRE LASERS<br>
+        P : PAUSE &nbsp;|&nbsp; M : MUTE
+    </div>
+</div>
+
+<script type="module">
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
+
+const container = document.getElementById("game");
+const $ = id => document.getElementById(id);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(container.clientWidth, container.clientHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+container.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x050916);
+scene.fog = new THREE.FogExp2(0x070d20, 0.0045);
+
+const camera = new THREE.PerspectiveCamera(62, container.clientWidth / container.clientHeight, 0.1, 600);
+camera.position.set(0, 4.2, 11.5);
+camera.lookAt(0, 0.5, -18);
+
+// Lighting
+scene.add(new THREE.HemisphereLight(0x7dd3fc, 0x1e1b4b, 1.2));
+
+const keyLight = new THREE.DirectionalLight(0xe0f2fe, 2.6);
+keyLight.position.set(16, 22, 14);
+keyLight.castShadow = true;
+scene.add(keyLight);
+
+const rimLight = new THREE.PointLight(0x38bdf8, 4, 45);
+rimLight.position.set(-10, 4, -8);
+scene.add(rimLight);
+
+// Deep Space Scenery: Planet, Ring & Moons
+const planetGroup = new THREE.Group();
+planetGroup.position.set(-28, 14, -135);
+const planet = new THREE.Mesh(
+    new THREE.SphereGeometry(22, 32, 32),
+    new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.65, metalness: 0.15 })
+);
+planetGroup.add(planet);
+
+const ring = new THREE.Mesh(
+    new THREE.RingGeometry(27, 39, 48),
+    new THREE.MeshStandardMaterial({ color: 0x93c5fd, side: THREE.DoubleSide, transparent: true, opacity: 0.65 })
+);
+ring.rotation.x = Math.PI * 0.42;
+ring.rotation.y = 0.25;
+planetGroup.add(ring);
+scene.add(planetGroup);
+
+const moon = new THREE.Mesh(
+    new THREE.SphereGeometry(6.5, 24, 24),
+    new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.9 })
+);
+moon.position.set(34, 18, -110);
+scene.add(moon);
+
+// Starfield
+const STAR_COUNT = 700;
+const starPos = new Float32Array(STAR_COUNT * 3);
+for (let i = 0; i < STAR_COUNT; i++) {
+    starPos[i * 3] = (Math.random() - 0.5) * 220;
+    starPos[i * 3 + 1] = (Math.random() - 0.5) * 140 + 10;
+    starPos[i * 3 + 2] = -Math.random() * 260;
+}
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+const stars = new THREE.Points(
+    starGeo,
+    new THREE.PointsMaterial({ color: 0xf8fafc, size: 0.55, transparent: true, opacity: 0.9 })
+);
+scene.add(stars);
+
+// Player 3D Starfighter
+const ship = new THREE.Group();
+scene.add(ship);
+
+const hullMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.25 });
+const accentMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.5, roughness: 0.35 });
+const canopyMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.85, roughness: 0.1, emissive: 0x0369a1, emissiveIntensity: 0.4 });
+const engineGlowMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+function addShipPart(geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    m.castShadow = true;
+    ship.add(m);
+    return m;
+}
+
+addShipPart(new THREE.BoxGeometry(1.1, 0.55, 3.2), hullMat, 0, 0, 0);
+addShipPart(new THREE.ConeGeometry(0.65, 1.8, 6), hullMat, 0, -0.05, -2.4, -Math.PI / 2, 0, 0);
+addShipPart(new THREE.BoxGeometry(0.62, 0.42, 1.15), canopyMat, 0, 0.36, -0.35, 0.15, 0, 0);
+addShipPart(new THREE.BoxGeometry(4.4, 0.14, 1.35), accentMat, 0, -0.04, 0.45, 0, 0, -0.04);
+addShipPart(new THREE.BoxGeometry(0.14, 0.85, 1.1), accentMat, -1.7, 0.35, 0.85, -0.2, 0, 0.18);
+addShipPart(new THREE.BoxGeometry(0.14, 0.85, 1.1), accentMat, 1.7, 0.35, 0.85, -0.2, 0, -0.18);
+addShipPart(new THREE.CylinderGeometry(0.22, 0.28, 0.55, 12), hullMat, -0.42, 0, 1.75, Math.PI / 2, 0, 0);
+addShipPart(new THREE.CylinderGeometry(0.22, 0.28, 0.55, 12), hullMat, 0.42, 0, 1.75, Math.PI / 2, 0, 0);
+const flameL = addShipPart(new THREE.ConeGeometry(0.18, 1.1, 10), engineGlowMat, -0.42, 0, 2.3, Math.PI / 2, 0, 0);
+const flameR = addShipPart(new THREE.ConeGeometry(0.18, 1.1, 10), engineGlowMat, 0.42, 0, 2.3, Math.PI / 2, 0, 0);
+
+// Audio (Web Audio synth)
+let audioCtx = null;
+let muted = false;
+function sound(freq, dur, type = "sawtooth", vol = 0.04, slide = 0) {
+    if (muted) return;
+    try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const t = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t);
+        if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t + dur);
+        gain.gain.setValueAtTime(vol, t);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + dur);
+    } catch (_) {}
+}
+
+// Game State & Collections
+let running = false;
+let paused = false;
+let score = 0;
+let wave = 1;
+let shield = 100;
+let best = parseInt(localStorage.getItem("gameverse_space3d_best") || "0", 10) || 0;
+$("best").textContent = String(best);
+
+let sx = 0, sy = 0;
+let cooldown = 0;
+let spawnTimer = 0;
+let elapsed = 0;
+const lasers = [];
+const enemyShots = [];
+const enemies = [];
+const explosions = [];
+const keys = {};
+
+const laserGeo = new THREE.CylinderGeometry(0.07, 0.07, 2.4, 8);
+laserGeo.rotateX(Math.PI / 2);
+const laserMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+const enemyShotGeo = new THREE.SphereGeometry(0.28, 10, 10);
+const enemyShotMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
+
+const interceptorMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, metalness: 0.65, roughness: 0.28, flatShading: true });
+const interceptorWingMat = new THREE.MeshStandardMaterial({ color: 0x881337, metalness: 0.55, roughness: 0.4, flatShading: true });
+const cruiserHullMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, metalness: 0.7, roughness: 0.3, flatShading: true });
+const cruiserArmorMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.75, roughness: 0.25, flatShading: true });
+const enemyEngineMat = new THREE.MeshBasicMaterial({ color: 0xff6b2b });
+const enemyCoreMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+
+function buildEnemyShip(isCruiser) {
+    const g = new THREE.Group();
+
+    function addPart(geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(x, y, z);
+        m.rotation.set(rx, ry, rz);
+        m.castShadow = true;
+        g.add(m);
+        return m;
+    }
+
+    if (isCruiser) {
+        addPart(new THREE.BoxGeometry(2.5, 0.75, 2.6), cruiserHullMat, 0, 0, 0);
+        addPart(new THREE.BoxGeometry(0.65, 0.55, 3.2), cruiserArmorMat, -1.35, -0.05, 0.2);
+        addPart(new THREE.BoxGeometry(0.65, 0.55, 3.2), cruiserArmorMat, 1.35, -0.05, 0.2);
+        addPart(new THREE.BoxGeometry(1.3, 0.5, 1.2), cruiserArmorMat, 0, 0.55, -0.2);
+        addPart(new THREE.SphereGeometry(0.42, 12, 12), enemyCoreMat, 0, 0.05, 1.35);
+        addPart(new THREE.CylinderGeometry(0.24, 0.28, 0.5, 10), enemyEngineMat, -1.35, -0.05, -1.55, Math.PI / 2, 0, 0);
+        addPart(new THREE.CylinderGeometry(0.24, 0.28, 0.5, 10), enemyEngineMat, 1.35, -0.05, -1.55, Math.PI / 2, 0, 0);
+    } else {
+        addPart(new THREE.ConeGeometry(0.75, 2.5, 6), interceptorMat, 0, 0, 0.3, Math.PI / 2, 0, 0);
+        addPart(new THREE.BoxGeometry(3.2, 0.12, 0.9), interceptorWingMat, 0, 0, -0.1, 0, 0, 0);
+        addPart(new THREE.BoxGeometry(0.14, 0.65, 0.85), interceptorMat, -1.45, 0.22, -0.25, 0.2, 0, -0.22);
+        addPart(new THREE.BoxGeometry(0.14, 0.65, 0.85), interceptorMat, 1.45, 0.22, -0.25, 0.2, 0, 0.22);
+        addPart(new THREE.SphereGeometry(0.26, 10, 10), enemyCoreMat, 0, 0.05, 1.25);
+        addPart(new THREE.ConeGeometry(0.16, 0.75, 8), enemyEngineMat, -0.45, 0, -1.2, -Math.PI / 2, 0, 0);
+        addPart(new THREE.ConeGeometry(0.16, 0.75, 8), enemyEngineMat, 0.45, 0, -1.2, -Math.PI / 2, 0, 0);
+    }
+
+    return g;
+}
+
+function fireLasers() {
+    if (cooldown > 0) return;
+    cooldown = 0.16;
+    for (const wingX of [-1.45, 1.45]) {
+        const bolt = new THREE.Mesh(laserGeo, laserMat);
+        bolt.position.set(sx + wingX, sy, ship.position.z - 2.2);
+        scene.add(bolt);
+        lasers.push(bolt);
+    }
+    sound(760, 0.08, "square", 0.03, -320);
+}
+
+function fireEnemyShot(enemy) {
+    const bolt = new THREE.Mesh(enemyShotGeo, enemyShotMat);
+    bolt.position.set(enemy.mesh.position.x, enemy.mesh.position.y, enemy.mesh.position.z + 1.4);
+    scene.add(bolt);
+
+    // Aim loosely toward the player's current X so the player can dodge
+    const dx = THREE.MathUtils.clamp(sx - bolt.position.x, -8, 8);
+    const shotSpeed = 30 + wave * 2.2;
+    const vx = (dx / Math.max(25, Math.abs(bolt.position.z))) * shotSpeed;
+    const vy = ((sy - bolt.position.y) / Math.max(25, Math.abs(bolt.position.z))) * shotSpeed * 0.5;
+
+    enemyShots.push({
+        mesh: bolt,
+        vx,
+        vy,
+        vz: shotSpeed,
+        damage: enemy.cruiser ? 16 : 10
+    });
+    sound(310, 0.09, "sawtooth", 0.025, -140);
+}
+
+function spawnEnemy() {
+    const isCruiser = Math.random() < Math.min(0.42, 0.16 + wave * 0.045);
+    const baseX = (Math.random() - 0.5) * 18;
+    const baseY = (Math.random() - 0.5) * 3.5 + 0.5;
+    const g = buildEnemyShip(isCruiser);
+    g.position.set(baseX, baseY, -95);
+    scene.add(g);
+
+    enemies.push({
+        mesh: g,
+        baseX,
+        baseY,
+        hp: isCruiser ? 3 : 1,
+        radius: isCruiser ? 1.85 : 1.35,
+        speed: (isCruiser ? 18 : 25) + wave * 2.1,
+        cruiser: isCruiser,
+        strafeAmp: isCruiser ? 1.6 : 3.2,
+        strafeFreq: isCruiser ? 1.4 : 2.6,
+        phase: Math.random() * Math.PI * 2,
+        fireCooldown: (isCruiser ? 1.3 : 1.9) + Math.random() * 1.4
+    });
+}
+
+function spawnExplosion(pos, colorHex, count = 16) {
+    const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+    const geo = new THREE.BoxGeometry(0.22, 0.22, 0.22);
+    for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.copy(pos);
+        scene.add(m);
+        explosions.push({
+            mesh: m,
+            vel: new THREE.Vector3(
+                (Math.random() - 0.5) * 16,
+                (Math.random() - 0.5) * 16,
+                (Math.random() - 0.5) * 16
+            ),
+            life: 0.45 + Math.random() * 0.25
+        });
+    }
+}
+
+function clearEntities() {
+    while (lasers.length) scene.remove(lasers.pop());
+    while (enemyShots.length) scene.remove(enemyShots.pop().mesh);
+    while (enemies.length) scene.remove(enemies.pop().mesh);
+    while (explosions.length) scene.remove(explosions.pop().mesh);
+}
+
+function startGame() {
+    clearEntities();
+    score = 0;
+    wave = 1;
+    shield = 100;
+    sx = 0;
+    sy = 0;
+    cooldown = 0;
+    spawnTimer = 0.3;
+    paused = false;
+    running = true;
+
+    $("score").textContent = "0";
+    $("wave").textContent = "1";
+    $("shield").textContent = "100%";
+    $("message").style.display = "none";
+    sound(480, 0.14, "triangle", 0.04, 240);
+}
+
+function gameOver() {
+    running = false;
+    spawnExplosion(ship.position, 0xf97316, 26);
+    if (score > best) {
+        best = score;
+        localStorage.setItem("gameverse_space3d_best", String(best));
+    }
+    $("best").textContent = String(best);
+    sound(150, 0.45, "sawtooth", 0.06, -100);
+    $("msgTitle").textContent = "MISSION FAILED";
+    $("msgText").textContent = `Score: ${score}  |  Wave: ${wave}  |  Best: ${best}`;
+    $("start").textContent = "LAUNCH AGAIN";
+    $("message").style.display = "flex";
+}
+
+function togglePause() {
+    if (!running) return;
+    paused = !paused;
+    if (paused) {
+        $("msgTitle").textContent = "PAUSED";
+        $("msgText").textContent = "Engines idling. Press P or click Resume.";
+        $("start").textContent = "RESUME";
+        $("message").style.display = "flex";
+    } else {
+        $("message").style.display = "none";
+    }
+}
+
+document.addEventListener("keydown", e => {
+    const k = e.key.toLowerCase();
+    keys[k] = true;
+    if (k.startsWith("arrow") || k === " ") e.preventDefault();
+    if (k === "m") { muted = !muted; return; }
+    if (k === "p" || k === "escape") { togglePause(); return; }
+    if ((k === " " || k === "enter") && !running) startGame();
+});
+
+document.addEventListener("keyup", e => {
+    keys[e.key.toLowerCase()] = false;
+});
+
+container.addEventListener("pointerdown", () => {
+    if (running && !paused) fireLasers();
+});
+
+$("start").addEventListener("click", e => {
+    e.target.blur();
+    if (running && paused) togglePause();
+    else startGame();
+});
+
+let last = performance.now();
+function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+
+    planet.rotation.y += dt * 0.06;
+    const posAttr = starGeo.attributes.position;
+    for (let i = 0; i < STAR_COUNT; i++) {
+        let z = posAttr.getZ(i) + (running && !paused ? 45 : 12) * dt;
+        if (z > 20) z = -240;
+        posAttr.setZ(i, z);
+    }
+    posAttr.needsUpdate = true;
+
+    const flicker = 0.8 + Math.sin(now * 0.03) * 0.25;
+    flameL.scale.set(1, flicker, 1);
+    flameR.scale.set(1, flicker, 1);
+
+    if (running && !paused) {
+        elapsed += dt;
+
+        const moveX = (keys["arrowright"] || keys["d"] ? 1 : 0) - (keys["arrowleft"] || keys["a"] ? 1 : 0);
+        const moveY = (keys["arrowup"] || keys["w"] ? 1 : 0) - (keys["arrowdown"] || keys["s"] ? 1 : 0);
+
+        sx = THREE.MathUtils.clamp(sx + moveX * 14 * dt, -10.5, 10.5);
+        sy = THREE.MathUtils.clamp(sy + moveY * 9 * dt, -2.2, 3.8);
+
+        ship.position.set(sx, sy, 0);
+        ship.rotation.z = THREE.MathUtils.lerp(ship.rotation.z, -moveX * 0.42, dt * 10);
+        ship.rotation.x = THREE.MathUtils.lerp(ship.rotation.x, moveY * 0.18, dt * 10);
+
+        camera.position.x = THREE.MathUtils.lerp(camera.position.x, sx * 0.45, dt * 6);
+        camera.position.y = THREE.MathUtils.lerp(camera.position.y, 4.2 + sy * 0.35, dt * 6);
+        camera.lookAt(sx * 0.3, sy * 0.25, -18);
+
+        if (cooldown > 0) cooldown -= dt;
+        if (keys[" "]) fireLasers();
+
+        wave = 1 + Math.floor(score / 200);
+        $("wave").textContent = String(wave);
+
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+            spawnEnemy();
+            spawnTimer = Math.max(0.32, 1.15 - wave * 0.08);
+        }
+
+        // Update player lasers
+        for (let i = lasers.length - 1; i >= 0; i--) {
+            lasers[i].position.z -= 75 * dt;
+            if (lasers[i].position.z < -110) {
+                scene.remove(lasers[i]);
+                lasers.splice(i, 1);
+            }
+        }
+
+        // Update enemy red plasma shots
+        for (let i = enemyShots.length - 1; i >= 0; i--) {
+            const shot = enemyShots[i];
+            shot.mesh.position.x += shot.vx * dt;
+            shot.mesh.position.y += shot.vy * dt;
+            shot.mesh.position.z += shot.vz * dt;
+
+            // Player laser can intercept an incoming red shot
+            let shotCleared = false;
+            for (let j = lasers.length - 1; j >= 0; j--) {
+                if (lasers[j].position.distanceTo(shot.mesh.position) < 1.1) {
+                    scene.remove(lasers[j]);
+                    lasers.splice(j, 1);
+                    spawnExplosion(shot.mesh.position, 0xff3b30, 6);
+                    scene.remove(shot.mesh);
+                    enemyShots.splice(i, 1);
+                    shotCleared = true;
+                    break;
+                }
+            }
+            if (shotCleared) continue;
+
+            // Hit player ship
+            if (shot.mesh.position.distanceTo(ship.position) < 1.35) {
+                shield = Math.max(0, shield - shot.damage);
+                $("shield").textContent = shield + "%";
+                spawnExplosion(shot.mesh.position, 0xff3b30, 12);
+                sound(150, 0.2, "sawtooth", 0.05, -70);
+                scene.remove(shot.mesh);
+                enemyShots.splice(i, 1);
+                if (shield <= 0) { gameOver(); break; }
+                continue;
+            }
+
+            if (shot.mesh.position.z > 18) {
+                scene.remove(shot.mesh);
+                enemyShots.splice(i, 1);
+            }
+        }
+
+        // Update enemies, firing & collisions
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            const en = enemies[i];
+            en.mesh.position.z += en.speed * dt;
+            const waveOffset = Math.cos(elapsed * en.strafeFreq + en.phase) * en.strafeAmp;
+            en.mesh.position.x = THREE.MathUtils.clamp(en.baseX + waveOffset, -11, 11);
+            en.mesh.rotation.z = -Math.sin(elapsed * en.strafeFreq + en.phase) * 0.25;
+
+            if (running) {
+                en.fireCooldown -= dt;
+                if (en.fireCooldown <= 0 && en.mesh.position.z > -75 && en.mesh.position.z < -12) {
+                    fireEnemyShot(en);
+                    en.fireCooldown = Math.max(0.85, (en.cruiser ? 1.55 : 2.15) - wave * 0.1) + Math.random() * 0.8;
+                }
+            }
+
+            let destroyed = false;
+            for (let j = lasers.length - 1; j >= 0; j--) {
+                if (lasers[j].position.distanceTo(en.mesh.position) < en.radius + 0.7) {
+                    scene.remove(lasers[j]);
+                    lasers.splice(j, 1);
+                    en.hp -= 1;
+                    spawnExplosion(en.mesh.position, 0x38bdf8, 5);
+                    if (en.hp <= 0) {
+                        score += en.cruiser ? 40 : 20;
+                        $("score").textContent = String(score);
+                        if (score > best) {
+                            best = score;
+                            localStorage.setItem("gameverse_space3d_best", String(best));
+                            $("best").textContent = String(best);
+                        }
+                        spawnExplosion(en.mesh.position, en.cruiser ? 0xfbbf24 : 0xf43f5e, 16);
+                        sound(220, 0.16, "sawtooth", 0.04, -120);
+                        scene.remove(en.mesh);
+                        enemies.splice(i, 1);
+                        destroyed = true;
+                    }
+                    break;
+                }
+            }
+            if (destroyed) continue;
+
+            if (ship.position.distanceTo(en.mesh.position) < en.radius + 1.25) {
+                shield = Math.max(0, shield - (en.cruiser ? 30 : 18));
+                $("shield").textContent = shield + "%";
+                spawnExplosion(en.mesh.position, 0xef4444, 18);
+                sound(140, 0.25, "sawtooth", 0.06, -80);
+                scene.remove(en.mesh);
+                enemies.splice(i, 1);
+                if (shield <= 0) { gameOver(); break; }
+                continue;
+            }
+
+            if (en.mesh.position.z > 16) {
+                scene.remove(en.mesh);
+                enemies.splice(i, 1);
+            }
+        }
+    }
+
+    for (let i = explosions.length - 1; i >= 0; i--) {
+        const ex = explosions[i];
+        ex.life -= dt;
+        if (ex.life <= 0) {
+            scene.remove(ex.mesh);
+            explosions.splice(i, 1);
+        } else {
+            ex.mesh.position.addScaledVector(ex.vel, dt);
+            ex.mesh.scale.setScalar(Math.max(0.01, ex.life * 2));
+        }
+    }
+
+    renderer.render(scene, camera);
+}
+
+requestAnimationFrame(animate);
+
+window.addEventListener("resize", () => {
+    camera.aspect = container.clientWidth / container.clientHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(container.clientWidth, container.clientHeight);
+});
+</script>
+</body>
+</html>
