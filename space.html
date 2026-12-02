@@ -140,9 +140,30 @@ button:hover {
     z-index: 2;
 }
 
+#mobile-hint {
+    display: none;
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(13, 22, 44, 0.82);
+    border: 1px solid #223254;
+    color: #cbd5e1;
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    pointer-events: none;
+    z-index: 2;
+    white-space: nowrap;
+}
+
 @media (max-width: 650px) {
     #controls { display: none; }
+    #mobile-hint { display: block; }
     #message h1 { font-size: 32px; }
+    #hud { top: 12px; left: 12px; gap: 8px; }
+    .stat { padding: 8px 12px; min-width: 74px; }
+    .stat strong { font-size: 17px; }
 }
 </style>
 </head>
@@ -173,6 +194,8 @@ button:hover {
         SPACE / CLICK : FIRE LASERS<br>
         P : PAUSE &nbsp;|&nbsp; M : MUTE
     </div>
+
+    <div id="mobile-hint">DRAG ANYWHERE TO STEER • TAP / HOLD TO FIRE</div>
 </div>
 
 <script type="module">
@@ -320,6 +343,14 @@ const enemies = [];
 const explosions = [];
 const keys = {};
 
+// Mobile Touch / Pointer Steering State
+let pointerActive = false;
+let pointerId = null;
+let lastPointerX = 0;
+let lastPointerY = 0;
+let touchMoveX = 0;
+let touchMoveY = 0;
+
 const laserGeo = new THREE.CylinderGeometry(0.07, 0.07, 2.4, 8);
 laserGeo.rotateX(Math.PI / 2);
 const laserMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
@@ -460,6 +491,10 @@ function startGame() {
     spawnTimer = 0.3;
     paused = false;
     running = true;
+    pointerActive = false;
+    pointerId = null;
+    touchMoveX = 0;
+    touchMoveY = 0;
 
     $("score").textContent = "0";
     $("wave").textContent = "1";
@@ -470,6 +505,8 @@ function startGame() {
 
 function gameOver() {
     running = false;
+    pointerActive = false;
+    pointerId = null;
     spawnExplosion(ship.position, 0xf97316, 26);
     if (score > best) {
         best = score;
@@ -486,6 +523,8 @@ function gameOver() {
 function togglePause() {
     if (!running) return;
     paused = !paused;
+    pointerActive = false;
+    pointerId = null;
     if (paused) {
         $("msgTitle").textContent = "PAUSED";
         $("msgText").textContent = "Engines idling. Press P or click Resume.";
@@ -509,9 +548,44 @@ document.addEventListener("keyup", e => {
     keys[e.key.toLowerCase()] = false;
 });
 
-container.addEventListener("pointerdown", () => {
-    if (running && !paused) fireLasers();
+container.addEventListener("pointerdown", e => {
+    if (!running || paused || e.target.closest("button")) return;
+    fireLasers();
+    if (e.pointerType !== "mouse") {
+        pointerActive = true;
+        pointerId = e.pointerId;
+        lastPointerX = e.clientX;
+        lastPointerY = e.clientY;
+        container.setPointerCapture(e.pointerId);
+    }
 });
+
+container.addEventListener("pointermove", e => {
+    if (!pointerActive || e.pointerId !== pointerId || !running || paused) return;
+    const dx = e.clientX - lastPointerX;
+    const dy = e.clientY - lastPointerY;
+    lastPointerX = e.clientX;
+    lastPointerY = e.clientY;
+
+    const scaleX = 21 / Math.max(container.clientWidth * 0.72, 1);
+    const scaleY = 6 / Math.max(container.clientHeight * 0.55, 1);
+    sx = THREE.MathUtils.clamp(sx + dx * scaleX, -10.5, 10.5);
+    sy = THREE.MathUtils.clamp(sy - dy * scaleY, -2.2, 3.8);
+
+    touchMoveX = THREE.MathUtils.clamp(dx * 0.12, -1, 1);
+    touchMoveY = THREE.MathUtils.clamp(-dy * 0.12, -1, 1);
+});
+
+function releasePointer(e) {
+    if (e.pointerId === pointerId) {
+        pointerActive = false;
+        pointerId = null;
+        touchMoveX = 0;
+        touchMoveY = 0;
+    }
+}
+container.addEventListener("pointerup", releasePointer);
+container.addEventListener("pointercancel", releasePointer);
 
 $("start").addEventListener("click", e => {
     e.target.blur();
@@ -541,22 +615,27 @@ function animate(now) {
     if (running && !paused) {
         elapsed += dt;
 
-        const moveX = (keys["arrowright"] || keys["d"] ? 1 : 0) - (keys["arrowleft"] || keys["a"] ? 1 : 0);
-        const moveY = (keys["arrowup"] || keys["w"] ? 1 : 0) - (keys["arrowdown"] || keys["s"] ? 1 : 0);
+        const keyMoveX = (keys["arrowright"] || keys["d"] ? 1 : 0) - (keys["arrowleft"] || keys["a"] ? 1 : 0);
+        const keyMoveY = (keys["arrowup"] || keys["w"] ? 1 : 0) - (keys["arrowdown"] || keys["s"] ? 1 : 0);
 
-        sx = THREE.MathUtils.clamp(sx + moveX * 14 * dt, -10.5, 10.5);
-        sy = THREE.MathUtils.clamp(sy + moveY * 9 * dt, -2.2, 3.8);
+        sx = THREE.MathUtils.clamp(sx + keyMoveX * 14 * dt, -10.5, 10.5);
+        sy = THREE.MathUtils.clamp(sy + keyMoveY * 9 * dt, -2.2, 3.8);
+
+        const bankX = keyMoveX || touchMoveX;
+        const bankY = keyMoveY || touchMoveY;
+        touchMoveX = THREE.MathUtils.lerp(touchMoveX, 0, dt * 10);
+        touchMoveY = THREE.MathUtils.lerp(touchMoveY, 0, dt * 10);
 
         ship.position.set(sx, sy, 0);
-        ship.rotation.z = THREE.MathUtils.lerp(ship.rotation.z, -moveX * 0.42, dt * 10);
-        ship.rotation.x = THREE.MathUtils.lerp(ship.rotation.x, moveY * 0.18, dt * 10);
+        ship.rotation.z = THREE.MathUtils.lerp(ship.rotation.z, -bankX * 0.42, dt * 10);
+        ship.rotation.x = THREE.MathUtils.lerp(ship.rotation.x, bankY * 0.18, dt * 10);
 
         camera.position.x = THREE.MathUtils.lerp(camera.position.x, sx * 0.45, dt * 6);
         camera.position.y = THREE.MathUtils.lerp(camera.position.y, 4.2 + sy * 0.35, dt * 6);
         camera.lookAt(sx * 0.3, sy * 0.25, -18);
 
         if (cooldown > 0) cooldown -= dt;
-        if (keys[" "]) fireLasers();
+        if (keys[" "] || pointerActive) fireLasers();
 
         wave = 1 + Math.floor(score / 200);
         $("wave").textContent = String(wave);
